@@ -1,0 +1,86 @@
+ZIETA 18 - APP DE EVIDENCIAS PARA TELÉFONO
+==========================================
+
+QUÉ HAY EN ESTA CARPETA
+- index.html ........ la app
+- manifest.json ..... nombre, ícono y colores de la app instalada
+- sw.js ............. permite abrir la app sin señal
+- css/, vendor/ ..... estilos e íconos (ya incluidos, no necesitan internet)
+- icons/ ............ íconos de la app
+
+IMPORTANTE
+Para que se pueda instalar en el teléfono, la carpeta debe estar publicada
+en una dirección https://. Si abres index.html con doble clic, no se instala.
+
+PUBLICARLA GRATIS CON GITHUB PAGES (unos 5 minutos)
+1. Entra a github.com y crea un repositorio nuevo, por ejemplo "zieta18-app".
+2. Toca "uploading an existing file" y arrastra TODO el contenido de esta
+   carpeta (no la carpeta, sino lo que tiene dentro). Toca "Commit changes".
+3. Ve a Settings > Pages. En "Branch" elige "main" y "/ (root)". Guarda.
+4. En 1 o 2 minutos aparece la dirección, por ejemplo:
+   https://TU-USUARIO.github.io/zieta18-app/
+
+INSTALAR EN EL TELÉFONO
+- Android (Chrome): abre la dirección y toca "Instalar" en el aviso verde,
+  o en el menú ⋮ toca "Instalar app" / "Agregar a pantalla principal".
+- iPhone (Safari): abre la dirección, toca el botón Compartir y luego
+  "Agregar a inicio".
+
+CÓMO GUARDA LA INFORMACIÓN HOY
+- Las evidencias (video/foto + datos) se guardan DENTRO del teléfono.
+- Se pueden buscar, descargar, enviar por WhatsApp (manda el archivo real
+  en Android y iPhone) y borrar.
+- Si se desinstala la app o se borran los datos de Chrome/Safari, se pierden.
+
+ESCÁNER DE CÓDIGO DE BARRAS
+- Funciona con la cámara en Android (Chrome).
+- En iPhone el navegador no lo permite: el técnico escribe el N° de parte.
+
+SUBIR A LA NUBE (GOOGLE DRIVE + SHEETS)
+Usa el archivo Codigo.gs (viene aparte, NO lo subas a GitHub).
+
+A) En Apps Script (con tu cuenta z18.mx)
+1. Entra a script.google.com > Nuevo proyecto. Nómbralo
+   "ZIETA18 Evidencias API".
+2. Borra lo que trae y pega todo el contenido de Codigo.gs.
+3. En la línea API_KEY cambia 'CAMBIA-ESTA-CLAVE' por una clave tuya,
+   por ejemplo 'Z18-Campo-7413'. Guarda (Ctrl+S).
+4. Arriba elige la función "configurar" y toca Ejecutar. Acepta los
+   permisos. Se crean solos:
+     - Carpeta "ZIETA18 - Evidencias" en tu Drive
+     - Hoja "ZIETA18 - Registro de Evidencias" dentro de esa carpeta
+5. Implementar > Nueva implementación > tipo "Aplicación web":
+     - Ejecutar como: Yo
+     - Quién tiene acceso: Cualquier usuario
+   Toca Implementar y copia la URL que termina en /exec.
+6. Prueba: abre esa URL en el navegador. Debe mostrar "ok": true.
+
+B) En la app (index.html)
+1. Busca CONFIG y llena:
+     API_URL: 'https://script.google.com/macros/s/..../exec',
+     API_KEY: 'Z18-Campo-7413',   (la misma del paso A3)
+2. En sw.js cambia VERSION a 'zieta18-v2'.
+3. Sube index.html y sw.js a GitHub (reemplazando los anteriores).
+
+CÓMO FUNCIONA YA CONECTADA
+- El técnico guarda la evidencia; si hay señal se sube en ese momento,
+  si no, queda "Pendiente de subir" y se sube sola al recuperar señal.
+- En Drive se acomoda por mes (2026-12, 2027-01...).
+- En la hoja queda: fecha, cajero, módulo, N° de parte, diagnóstico y link.
+- Si la app reintenta, no se duplica.
+- Límite: 30 MB por archivo (≈ 1 minuto de video). Si es más pesado se
+  queda en el teléfono marcado "Muy pesado para la nube".
+
+SI ALGO FALLA
+- "Cualquier usuario" no aparece: el administrador de Google Workspace de
+  z18.mx tiene bloqueado compartir apps fuera del dominio. Hay que pedirle
+  que lo permita para esta app.
+- La app dice "Subida pendiente" siempre: revisa que la clave sea idéntica
+  en los dos lados y que la URL termine en /exec.
+- Si cambias Codigo.gs: Implementar > Gestionar implementaciones > editar
+  (lápiz) > Versión: "Nueva versión". Así la URL no cambia.
+
+ACTUALIZAR LA APP
+- Si cambias index.html, sube también sw.js con la línea
+  VERSION = 'zieta18-v2' (súbele el número) para que los teléfonos tomen
+  la versión nueva.

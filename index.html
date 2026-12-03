@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>ZIETA 18 - Evidencias ATM</title>
+
+    <!-- App instalable (PWA) -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#1d4ed8">
+    <link rel="icon" type="image/png" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="ZIETA 18">
+
+    <!-- Estilos e íconos incluidos en la app (funcionan sin internet) -->
+    <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css">
+    <!-- Tipografía Inter (opcional: si no hay señal usa la letra del teléfono) -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        html, body { height: 100%; }
+        body {
+            background-color: #E2E8F0;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior: none;
+        }
+        /* Evita que el texto de botones se seleccione al tocar */
+        button { user-select: none; -webkit-user-select: none; }
+        /* Respeta la muesca y la barra de gestos del teléfono */
+        .safe-top { padding-top: calc(0.75rem + env(safe-area-inset-top)); }
+        .safe-bottom { padding-bottom: calc(0.5rem + env(safe-area-inset-bottom)); }
+        .safe-modal { padding-top: calc(1.5rem + env(safe-area-inset-top)); padding-bottom: calc(1.5rem + env(safe-area-inset-bottom)); }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        @keyframes visualShake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-6px); }
+            40%, 80% { transform: translateX(6px); }
+        }
+        .visual-alert-shake { animation: visualShake 0.45s ease-in-out; }
+
+        @keyframes scanLine { 0% { top: 10%; } 50% { top: 85%; } 100% { top: 10%; } }
+        .scanner-laser {
+            position: absolute; left: 5%; width: 90%; height: 3px;
+            background: #dc2626; box-shadow: 0 0 12px #dc2626, 0 0 20px #EF4444;
+            animation: scanLine 1.8s infinite linear;
+        }
+        @keyframes bounceShort { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-14px); } }
+        .bounce-short { animation: bounceShort 0.6s ease-in-out 2; }
+
+        /* En PC se ve como teléfono; en el celular ocupa toda la pantalla */
+        #app-shell { height: 100vh; height: 100dvh; }
+        @media (min-width: 640px) { #app-shell { height: 860px; } }
+    </style>
+</head>
+<body class="flex justify-center items-center p-0 sm:p-4 font-sans text-slate-800">
+
+<div id="app-shell" class="w-full sm:max-w-[440px] bg-zietaBg sm:rounded-[2.5rem] sm:shadow-2xl sm:border-[8px] sm:border-slate-900 flex flex-col overflow-hidden relative">
+
+    <!-- ===================== ENCABEZADO ===================== -->
+    <header class="bg-zietaBlue text-white px-4 safe-top pb-3 shadow-md z-20 shrink-0">
+        <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <div class="w-11 h-11 rounded-xl bg-white flex flex-col items-center justify-center shadow-inner border-2 border-zietaRed shrink-0" aria-hidden="true">
+                    <div class="w-6 h-1.5 bg-zietaBlue rounded-full mb-0.5"></div>
+                    <div class="w-5 h-1.5 bg-zietaRed rounded-full mb-0.5"></div>
+                    <span class="text-[9px] font-black text-zietaBlue leading-none">Z18</span>
+                </div>
+                <div>
+                    <h1 class="font-black text-lg tracking-tight leading-none">ZIETA <span class="text-red-300">18</span></h1>
+                    <p class="text-[11px] text-blue-100 font-semibold mt-0.5">Control de Refacciones ATM</p>
+                </div>
+            </div>
+
+            <button onclick="cambiarTab('historial')" class="bg-zietaGreen hover:bg-emerald-600 text-white rounded-2xl px-3.5 py-2.5 min-h-[48px] flex items-center gap-2 transition active:scale-95 shadow-lg border border-emerald-300/40" aria-label="Buscar videos y evidencias">
+                <i class="fa-solid fa-magnifying-glass text-base"></i>
+                <div class="text-left leading-tight">
+                    <div class="text-[11px] font-black uppercase">Buscar Video</div>
+                    <div class="text-[10px] font-bold text-emerald-100">Guardados (<span id="header-badge-count">0</span>)</div>
+                </div>
+            </button>
+        </div>
+
+        <!-- Barra de estado REAL: conexión y pendientes de subir -->
+        <div class="mt-2.5 bg-blue-950/50 rounded-xl px-3 py-1.5 flex items-center justify-between text-[11px] border border-white/15">
+            <span id="estado-sync" class="flex items-center gap-1.5 text-emerald-300 font-bold">
+                <i class="fa-solid fa-mobile-screen"></i> Guardado en este teléfono
+            </span>
+            <span id="estado-red" class="text-blue-100 font-semibold flex items-center gap-1">
+                <i class="fa-solid fa-wifi text-emerald-300"></i> En línea
+            </span>
+        </div>
+    </header>
+
+    <!-- ===================== AVISO FLOTANTE ===================== -->
+    <div id="visual-toast" role="status" aria-live="polite" class="hidden absolute top-28 left-4 right-4 z-[60] bg-slate-900 text-white p-4 rounded-2xl shadow-2xl border-2 border-zietaGreen flex items-center gap-3">
+        <div id="toast-icon" class="w-11 h-11 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xl shrink-0">
+            <i class="fa-solid fa-circle-check"></i>
+        </div>
+        <div class="flex-1">
+            <h4 id="toast-title" class="font-extrabold text-sm">Listo</h4>
+            <p id="toast-msg" class="text-xs text-slate-300 mt-0.5"></p>
+        </div>
+    </div>
+
+    <!-- ===================== CONTENIDO ===================== -->
+    <main class="flex-1 overflow-y-auto no-scrollbar pb-6 px-4 pt-4">
+
+        <!-- Aviso para instalar la app -->
+        <div id="install-banner" class="hidden mb-4 bg-white border-2 border-zietaGreen rounded-2xl p-3.5 flex items-center gap-3 shadow-sm">
+            <div class="w-10 h-10 rounded-xl bg-zietaGreen text-white flex items-center justify-center text-lg shrink-0">
+                <i class="fa-solid fa-mobile-screen-button"></i>
+            </div>
+            <div class="flex-1">
+                <div class="font-black text-sm text-slate-900">Instala ZIETA 18</div>
+                <div id="install-text" class="text-xs font-semibold text-slate-500">Ábrela como app desde tu pantalla de inicio.</div>
+            </div>
+            <button id="install-btn" onclick="instalarApp()" class="bg-zietaGreen text-white font-black text-xs px-3 min-h-[44px] rounded-xl active:scale-95">Instalar</button>
+            <button onclick="ocultarBannerInstalar()" class="w-9 h-9 rounded-lg bg-slate-100 text-slate-500 flex items-center justify-center" aria-label="Cerrar aviso">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+        </div>
+
+        <!-- ************ PESTAÑA 1: NUEVA EVIDENCIA ************ -->
+        <section id="tab-registro" class="space-y-4">
+
+            <!-- MODELO DE CAJERO -->
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+                <div class="flex items-center justify-between mb-3">
+                    <span class="text-xs font-black uppercase tracking-wider text-zietaBlue flex items-center gap-1.5">
+                        <i class="fa-solid fa-building-columns text-sm"></i> Modelo de Cajero (ATM)
+                    </span>
+                    <span id="modelo-seleccionado-badge" class="text-[11px] font-extrabold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-lg">NCR SelfServ</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button type="button" onclick="seleccionarModelo('NCR SelfServ', this)" class="model-card border-2 border-zietaBlue bg-blue-50/80 p-3 rounded-2xl text-left transition flex flex-col justify-between min-h-[84px] active:scale-95">
+                        <div class="flex justify-between items-start">
+                            <div class="w-10 h-10 rounded-xl bg-zietaBlue text-white flex items-center justify-center text-lg"><i class="fa-solid fa-money-bill-transfer"></i></div>
+                            <i class="check-icon fa-solid fa-circle-check text-zietaBlue text-xl"></i>
+                        </div>
+                        <div class="mt-2"><div class="font-black text-sm text-slate-900 leading-tight">NCR SelfServ</div><div class="text-[11px] font-semibold text-slate-500">Mod. 22 / 23 / 80</div></div>
+                    </button>
+                    <button type="button" onclick="seleccionarModelo('Diebold Nixdorf', this)" class="model-card border-2 border-slate-200 bg-white p-3 rounded-2xl text-left transition flex flex-col justify-between min-h-[84px] active:scale-95">
+                        <div class="flex justify-between items-start">
+                            <div class="w-10 h-10 rounded-xl bg-slate-800 text-white flex items-center justify-center text-lg"><i class="fa-solid fa-building-columns"></i></div>
+                            <i class="check-icon fa-regular fa-circle text-slate-300 text-xl"></i>
+                        </div>
+                        <div class="mt-2"><div class="font-black text-sm text-slate-900 leading-tight">Diebold Nixdorf</div><div class="text-[11px] font-semibold text-slate-500">Opteva / DN200</div></div>
+                    </button>
+                    <button type="button" onclick="seleccionarModelo('Hyosung', this)" class="model-card border-2 border-slate-200 bg-white p-3 rounded-2xl text-left transition flex flex-col justify-between min-h-[84px] active:scale-95">
+                        <div class="flex justify-between items-start">
+                            <div class="w-10 h-10 rounded-xl bg-indigo-700 text-white flex items-center justify-center text-lg"><i class="fa-solid fa-microchip"></i></div>
+                            <i class="check-icon fa-regular fa-circle text-slate-300 text-xl"></i>
+                        </div>
+                        <div class="mt-2"><div class="font-black text-sm text-slate-900 leading-tight">Hyosung</div><div class="text-[11px] font-semibold text-slate-500">Monimax / MX</div></div>
+                    </button>
+                    <button type="button" onclick="seleccionarModelo('Wincor', this)" class="model-card border-2 border-slate-200 bg-white p-3 rounded-2xl text-left transition flex flex-col justify-between min-h-[84px] active:scale-95">
+                        <div class="flex justify-between items-start">
+                            <div class="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center text-lg"><i class="fa-solid fa-vault"></i></div>
+                            <i class="check-icon fa-regular fa-circle text-slate-300 text-xl"></i>
+                        </div>
+                        <div class="mt-2"><div class="font-black text-sm text-slate-900 leading-tight">Wincor</div><div class="text-[11px] font-semibold text-slate-500">Cineo / ProCash</div></div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- NÚMERO DE PARTE / MÓDULO -->
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-black uppercase tracking-wider text-zietaBlue flex items-center gap-1.5">
+                        <i class="fa-solid fa-barcode text-sm"></i> N° de Parte o Módulo
+                    </span>
+                    <span class="text-[11px] font-bold text-zietaRed">Obligatorio</span>
+                </div>
+                <div>
+                    <label for="input-parte" class="text-[11px] font-bold text-slate-500 block mb-1">Número de Parte (P/N):</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="input-parte" autocomplete="off" autocapitalize="characters" placeholder="Ej. 445-0756123"
+                            class="w-full bg-slate-50 border-2 border-slate-300 focus:border-zietaBlue rounded-xl px-3.5 py-3 min-h-[52px] text-base font-mono font-black text-slate-900 uppercase outline-none transition">
+                        <button type="button" onclick="abrirEscaner()" class="bg-amber-400 hover:bg-amber-500 text-slate-950 px-3.5 min-h-[52px] rounded-xl font-black text-xs flex flex-col items-center justify-center shrink-0 active:scale-95 transition border border-amber-500">
+                            <i class="fa-solid fa-barcode text-lg mb-0.5"></i><span>Escanear</span>
+                        </button>
+                    </div>
+                </div>
+                <div>
+                    <label for="input-modulo" class="text-[11px] font-bold text-slate-500 block mb-1">Nombre del Módulo (escribe o toca abajo):</label>
+                    <input type="text" id="input-modulo" autocomplete="off" placeholder="Ej. Dispensador, Lectora..."
+                        class="w-full bg-slate-50 border-2 border-slate-300 focus:border-zietaBlue rounded-xl px-3.5 py-3 min-h-[50px] text-base font-extrabold text-slate-900 outline-none transition mb-2.5">
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" onclick="seleccionarModuloRapido('Dispensador', this)" class="mod-chip min-h-[48px] text-xs font-extrabold bg-slate-100 text-slate-800 border-2 border-slate-200 px-3 py-2 rounded-xl flex items-center gap-2 text-left active:scale-95 transition"><i class="fa-solid fa-money-bills text-zietaBlue text-sm"></i><span>Dispensador</span></button>
+                        <button type="button" onclick="seleccionarModuloRapido('Lectora de Tarjetas', this)" class="mod-chip min-h-[48px] text-xs font-extrabold bg-slate-100 text-slate-800 border-2 border-slate-200 px-3 py-2 rounded-xl flex items-center gap-2 text-left active:scale-95 transition"><i class="fa-solid fa-credit-card text-zietaBlue text-sm"></i><span>Lectora de Tarjetas</span></button>
+                        <button type="button" onclick="seleccionarModuloRapido('Impresora Térmica', this)" class="mod-chip min-h-[48px] text-xs font-extrabold bg-slate-100 text-slate-800 border-2 border-slate-200 px-3 py-2 rounded-xl flex items-center gap-2 text-left active:scale-95 transition"><i class="fa-solid fa-print text-zietaBlue text-sm"></i><span>Impresora Térmica</span></button>
+                        <button type="button" onclick="seleccionarModuloRapido('Fuente de Poder', this)" class="mod-chip min-h-[48px] text-xs font-extrabold bg-slate-100 text-slate-800 border-2 border-slate-200 px-3 py-2 rounded-xl flex items-center gap-2 text-left active:scale-95 transition"><i class="fa-solid fa-plug-circle-bolt text-zietaBlue text-sm"></i><span>Fuente de Poder</span></button>
+                        <button type="button" onclick="seleccionarModuloRapido('Monitor Touch', this)" class="mod-chip min-h-[48px] text-xs font-extrabold bg-slate-100 text-slate-800 border-2 border-slate-200 px-3 py-2 rounded-xl flex items-center gap-2 text-left active:scale-95 transition"><i class="fa-solid fa-display text-zietaBlue text-sm"></i><span>Monitor Touch</span></button>
+                        <button type="button" onclick="seleccionarModuloRapido('Bóveda / Cerradura', this)" class="mod-chip min-h-[48px] text-xs font-extrabold bg-slate-100 text-slate-800 border-2 border-slate-200 px-3 py-2 rounded-xl flex items-center gap-2 text-left active:scale-95 transition"><i class="fa-solid fa-lock text-zietaBlue text-sm"></i><span>Bóveda / Cerradura</span></button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ESTADO / DIAGNÓSTICO -->
+            <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+                <span class="text-xs font-black uppercase tracking-wider text-zietaBlue flex items-center gap-1.5 mb-3">
+                    <i class="fa-solid fa-stethoscope text-sm"></i> Estado / Diagnóstico
+                </span>
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button type="button" onclick="seleccionarEstado('Falla Física', 'red', this)" class="estado-btn min-h-[56px] border-2 border-zietaRed bg-red-50 text-red-900 p-3 rounded-2xl flex items-center gap-2.5 text-left transition active:scale-95">
+                        <div class="w-9 h-9 rounded-xl bg-zietaRed text-white flex items-center justify-center shrink-0"><i class="fa-solid fa-triangle-exclamation"></i></div><span class="text-xs font-black leading-tight">Falla Física</span>
+                    </button>
+                    <button type="button" onclick="seleccionarEstado('Pieza Dañada', 'amber', this)" class="estado-btn min-h-[56px] border-2 border-slate-200 bg-white text-slate-700 p-3 rounded-2xl flex items-center gap-2.5 text-left transition active:scale-95">
+                        <div class="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0"><i class="fa-solid fa-heart-crack"></i></div><span class="text-xs font-black leading-tight">Pieza Dañada</span>
+                    </button>
+                    <button type="button" onclick="seleccionarEstado('Instalada OK', 'green', this)" class="estado-btn min-h-[56px] border-2 border-slate-200 bg-white text-slate-700 p-3 rounded-2xl flex items-center gap-2.5 text-left transition active:scale-95">
+                        <div class="w-9 h-9 rounded-xl bg-zietaGreen text-white flex items-center justify-center shrink-0"><i class="fa-solid fa-circle-check"></i></div><span class="text-xs font-black leading-tight">Instalada OK</span>
+                    </button>
+                    <button type="button" onclick="seleccionarEstado('Reemplazo', 'blue', this)" class="estado-btn min-h-[56px] border-2 border-slate-200 bg-white text-slate-700 p-3 rounded-2xl flex items-center gap-2.5 text-left transition active:scale-95">
+                        <div class="w-9 h-9 rounded-xl bg-zietaBlue text-white flex items-center justify-center shrink-0"><i class="fa-solid fa-arrows-rotate"></i></div><span class="text-xs font-black leading-tight">Reemplazo</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- VIDEO O FOTO -->
+            <div class="bg-white p-4 rounded-2xl shadow-sm border-2 border-dashed border-zietaBlue/50">
+                <span class="text-xs font-black uppercase tracking-wider text-zietaBlue flex items-center gap-1.5 mb-2">
+                    <i class="fa-solid fa-video text-sm"></i> Evidencia en Video o Foto
+                </span>
+                <p class="text-xs text-slate-600 mb-3">Graba un video o toma foto de la pieza con la cámara trasera.</p>
+
+                <input type="file" id="input-video" accept="video/*" capture="environment" class="hidden" onchange="procesarArchivo(event)">
+                <input type="file" id="input-foto" accept="image/*" capture="environment" class="hidden" onchange="procesarArchivo(event)">
+                <input type="file" id="input-galeria" accept="video/*,image/*" class="hidden" onchange="procesarArchivo(event)">
+
+                <div class="grid grid-cols-3 gap-2 mb-3">
+                    <button type="button" onclick="document.getElementById('input-video').click()" class="bg-zietaBlue text-white py-3 px-2 min-h-[72px] rounded-2xl font-black text-xs flex flex-col items-center justify-center gap-1.5 shadow-md active:scale-95 transition">
+                        <i class="fa-solid fa-video text-2xl text-sky-300"></i><span>Grabar Video</span>
+                    </button>
+                    <button type="button" onclick="document.getElementById('input-foto').click()" class="bg-zietaBlue text-white py-3 px-2 min-h-[72px] rounded-2xl font-black text-xs flex flex-col items-center justify-center gap-1.5 shadow-md active:scale-95 transition">
+                        <i class="fa-solid fa-camera text-2xl text-sky-300"></i><span>Tomar Foto</span>
+                    </button>
+                    <button type="button" onclick="document.getElementById('input-galeria').click()" class="bg-slate-800 text-white py-3 px-2 min-h-[72px] rounded-2xl font-black text-xs flex flex-col items-center justify-center gap-1.5 shadow-md active:scale-95 transition">
+                        <i class="fa-solid fa-images text-2xl text-amber-400"></i><span>Galería</span>
+                    </button>
+                </div>
+
+                <div id="media-preview-container"></div>
+            </div>
+
+            <button type="button" id="btn-guardar" onclick="guardarRegistro()" class="w-full bg-zietaGreen hover:bg-emerald-600 text-white py-4 px-5 min-h-[60px] rounded-2xl font-black text-base shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-3 active:scale-95 transition">
+                <i class="fa-solid fa-floppy-disk text-2xl"></i><span>GUARDAR EVIDENCIA</span>
+            </button>
+        </section>
+
+        <!-- ************ PESTAÑA 2: BUSCAR ************ -->
+        <section id="tab-historial" class="hidden space-y-4">
+            <div class="bg-white p-4 rounded-2xl shadow-sm border-2 border-zietaBlue space-y-3">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <div class="w-9 h-9 rounded-xl bg-zietaBlue text-white flex items-center justify-center"><i class="fa-solid fa-magnifying-glass"></i></div>
+                        <div>
+                            <h2 class="text-base font-black text-slate-900 leading-tight">Buscar Evidencia</h2>
+                            <p class="text-[11px] font-semibold text-slate-500">Por N° de Parte, Módulo o Cajero</p>
+                        </div>
+                    </div>
+                    <span class="text-xs font-black bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-xl"><span id="total-count">0</span> guardados</span>
+                </div>
+                <div class="relative">
+                    <i class="fa-solid fa-search absolute left-4 top-4 text-zietaBlue"></i>
+                    <input type="search" id="search-cloud" oninput="renderizarHistorial()" placeholder="Ej. 445-0756123, Dispensador..."
+                        class="w-full bg-slate-50 border-2 border-slate-300 focus:border-zietaBlue rounded-2xl pl-11 pr-11 py-3 min-h-[52px] text-base font-extrabold text-slate-900 outline-none transition">
+                    <button type="button" onclick="filtrarPorTexto('')" id="clear-search-btn" class="hidden absolute right-3 top-2.5 w-9 h-9 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center" aria-label="Limpiar búsqueda"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+                <div class="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                    <button type="button" onclick="filtrarPorTexto('')" class="text-xs font-extrabold bg-zietaBlue text-white px-3 py-2 rounded-xl shrink-0">Todos</button>
+                    <button type="button" onclick="filtrarPorTexto('Dispensador')" class="text-xs font-extrabold bg-slate-100 text-slate-700 border border-slate-200 px-3 py-2 rounded-xl shrink-0">Dispensador</button>
+                    <button type="button" onclick="filtrarPorTexto('Lectora')" class="text-xs font-extrabold bg-slate-100 text-slate-700 border border-slate-200 px-3 py-2 rounded-xl shrink-0">Lectora</button>
+                    <button type="button" onclick="filtrarPorTexto('Impresora')" class="text-xs font-extrabold bg-slate-100 text-slate-700 border border-slate-200 px-3 py-2 rounded-xl shrink-0">Impresora</button>
+                    <button type="button" onclick="filtrarPorTexto('Fuente')" class="text-xs font-extrabold bg-slate-100 text-slate-700 border border-slate-200 px-3 py-2 rounded-xl shrink-0">Fuente</button>
+                    <button type="button" onclick="filtrarPorTexto('Bóveda')" class="text-xs font-extrabold bg-slate-100 text-slate-700 border border-slate-200 px-3 py-2 rounded-xl shrink-0">Bóveda</button>
+                </div>
+            </div>
+            <div id="records-list" class="space-y-4"></div>
+        </section>
+
+        <!-- ************ PESTAÑA 3: TARJETAS ************ -->
+        <section id="tab-comunicacion" class="hidden space-y-4">
+            <div class="bg-amber-50 border-2 border-amber-300 p-3.5 rounded-2xl flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center text-xl shrink-0"><i class="fa-solid fa-hands-asl-interpreting"></i></div>
+                <div>
+                    <h2 class="font-black text-sm text-slate-900">Comunicador Visual Rápido</h2>
+                    <p class="text-xs text-slate-700 mt-0.5">Toca <strong>"Mostrar en Pantalla"</strong> para enseñar el mensaje en grande al guardia o gerente del banco.</p>
+                </div>
+            </div>
+            <div id="tarjetas-list" class="space-y-3"></div>
+        </section>
+    </main>
+
+    <!-- ===================== NAVEGACIÓN INFERIOR ===================== -->
+    <nav class="bg-white border-t-2 border-slate-200 px-2 pt-2 safe-bottom grid grid-cols-3 gap-1.5 shrink-0 z-20 shadow-[0_-4px_15px_rgba(0,0,0,0.05)]">
+        <button onclick="cambiarTab('registro')" id="nav-btn-registro" class="nav-tab bg-zietaBlue text-white rounded-2xl py-2.5 px-2 min-h-[56px] flex flex-col items-center justify-center gap-1 transition active:scale-95">
+            <i class="fa-solid fa-video text-xl"></i><span class="text-[11px] font-black leading-none">Nueva Evidencia</span>
+        </button>
+        <button onclick="cambiarTab('historial')" id="nav-btn-historial" class="nav-tab bg-slate-100 text-slate-700 rounded-2xl py-2.5 px-2 min-h-[56px] flex flex-col items-center justify-center gap-1 transition active:scale-95">
+            <i class="fa-solid fa-magnifying-glass text-xl"></i><span class="text-[11px] font-black leading-none">Buscar (<span id="nav-badge-count">0</span>)</span>
+        </button>
+        <button onclick="cambiarTab('comunicacion')" id="nav-btn-comunicacion" class="nav-tab bg-slate-100 text-slate-700 rounded-2xl py-2.5 px-2 min-h-[56px] flex flex-col items-center justify-center gap-1 transition active:scale-95">
+            <i class="fa-solid fa-comment-dots text-xl"></i><span class="text-[11px] font-black leading-none">Tarjetas</span>
+        </button>
+    </nav>
+
+    <!-- ===================== ESCÁNER REAL (CÁMARA) ===================== -->
+    <div id="scanner-modal" class="hidden absolute inset-0 bg-slate-950 z-50 flex flex-col items-center justify-between px-6 safe-modal text-white">
+        <div class="text-center">
+            <span class="bg-zietaRed text-white text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider">Escáner ZIETA 18</span>
+            <h3 class="text-xl font-black mt-3">Apunta a la etiqueta</h3>
+            <p class="text-xs text-slate-400 mt-1">Código de barras o QR del número de parte</p>
+        </div>
+        <div class="w-full max-w-sm aspect-[4/3] border-4 border-white/80 rounded-3xl relative overflow-hidden bg-slate-900">
+            <video id="scanner-video" playsinline muted class="w-full h-full object-cover"></video>
+            <div class="scanner-laser"></div>
+        </div>
+        <button onclick="cerrarEscaner()" class="w-full max-w-sm bg-white text-slate-950 py-4 rounded-2xl font-black text-base active:scale-95">CANCELAR</button>
+    </div>
+
+    <!-- ===================== TARJETA GIGANTE ===================== -->
+    <div id="fullscreen-card-modal" class="hidden absolute inset-0 bg-zietaBlue text-white z-50 flex flex-col justify-between px-6 safe-modal">
+        <div class="flex items-center justify-between">
+            <span class="font-black text-sm tracking-wider bg-white/20 px-3 py-1 rounded-full">ZIETA 18 • AVISO</span>
+            <button onclick="cerrarPantallaCompleta()" class="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center text-2xl active:scale-95" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="my-auto text-center px-2">
+            <div class="w-24 h-24 rounded-3xl bg-white text-zietaBlue mx-auto flex items-center justify-center text-5xl mb-6 shadow-xl"><i id="fs-icon" class="fa-solid fa-id-badge"></i></div>
+            <p id="fs-text" class="text-3xl sm:text-4xl font-black leading-tight tracking-tight"></p>
+        </div>
+        <button onclick="cerrarPantallaCompleta()" class="w-full bg-white text-slate-950 py-4 rounded-2xl font-black text-lg shadow-lg active:scale-95">CERRAR PANTALLA</button>
+    </div>
+
+    <!-- ===================== CONFIRMACIÓN ===================== -->
+    <div id="success-modal" class="hidden absolute inset-0 bg-emerald-700 text-white z-50 flex flex-col items-center justify-center px-6 safe-modal text-center">
+        <div class="w-24 h-24 rounded-full bg-white text-zietaGreen flex items-center justify-center text-5xl mb-5 shadow-2xl bounce-short"><i class="fa-solid fa-circle-check"></i></div>
+        <h2 class="text-3xl font-black mb-2">¡Evidencia Guardada!</h2>
+        <p id="conf-texto" class="text-emerald-100 text-base font-semibold max-w-xs mb-6"></p>
+        <div class="bg-emerald-950/40 border border-emerald-300/40 rounded-2xl p-4 w-full max-w-xs mb-6 text-left text-sm space-y-2">
+            <div><span class="text-emerald-300">Cajero ATM:</span> <strong id="conf-modelo"></strong></div>
+            <div><span class="text-emerald-300">Módulo:</span> <strong id="conf-modulo"></strong></div>
+            <div><span class="text-emerald-300">N° de Parte:</span> <strong id="conf-parte" class="font-mono"></strong></div>
+        </div>
+        <button onclick="cerrarModalExito()" class="w-full max-w-xs bg-white text-emerald-950 py-4 rounded-2xl font-black text-base shadow-xl active:scale-95">VER MIS EVIDENCIAS</button>
+        <button onclick="document.getElementById('success-modal').classList.add('hidden')" class="w-full max-w-xs mt-3 bg-emerald-800 text-white py-4 rounded-2xl font-black text-base active:scale-95">REGISTRAR OTRA</button>
+    </div>
+</div>
+
+<script>
+/* =========================================================
+   CONFIGURACIÓN
+   API_URL: pega aquí la URL del Web App de Apps Script cuando
+   quieras que las evidencias se suban a Google Drive.
+   Mientras esté vacía, todo se guarda en el teléfono.
+   ========================================================= */
+const CONFIG = {
+    API_URL: '',               // URL /exec del Web App de Apps Script
+    API_KEY: 'CAMBIA-ESTA-CLAVE', // misma clave que en Codigo.gs
+    LIMITE_MB: 30              // Apps Script no acepta archivos más pesados
+};
+const muyPesado = (r) => r.blob && r.blob.size > CONFIG.LIMITE_MB * 1024 * 1024;
+
+const TARJETAS = [
+    { titulo: 'Identificación en Sucursal', icono: 'fa-id-badge', color: 'zietaBlue', bg: 'bg-zietaBlue', btn: 'bg-zietaBlue text-white',
+      texto: 'Hola, soy Técnico de ZIETA 18. Vengo a dar mantenimiento al Cajero Automático.',
+      wa: 'Hola, soy Técnico de ZIETA 18. Ya llegué a la sucursal para atender el Cajero Automático.' },
+    { titulo: 'Solicitud de Acceso', icono: 'fa-key', color: 'amber-600', bg: 'bg-amber-600', btn: 'bg-amber-500 text-slate-950',
+      texto: 'Por favor, necesito acceso al área de bóveda / parte trasera del cajero.',
+      wa: 'Solicito apoyo para acceso al área de bóveda / parte trasera del ATM.' },
+    { titulo: 'Pruebas y Reinicio', icono: 'fa-gears', color: 'zietaRed', bg: 'bg-zietaRed', btn: 'bg-zietaRed text-white',
+      texto: 'Haré pruebas de dispensado y reinicio del equipo (tomará 15 minutos).',
+      wa: 'Iniciando pruebas de dispensado y reinicio de ATM (15 min aprox).' },
+    { titulo: 'Servicio Finalizado', icono: 'fa-circle-check', color: 'zietaGreen', bg: 'bg-zietaGreen', btn: 'bg-zietaGreen text-white',
+      texto: 'Trabajo terminado. El cajero queda operando correctamente. Gracias.',
+      wa: 'Servicio terminado en sitio. El cajero queda operando correctamente.' }
+];
+
+let estadoApp = {
+    modeloSeleccionado: 'NCR SelfServ',
+    estadoPieza: 'Falla Física',
+    estadoColor: 'red',
+    archivoActual: null,   // { tipo, nombre, blob, mimeType, peso }
+    registros: []
+};
+let urlsActivas = [];
+let urlPreview = null;
+
+/* ---------------- Utilidades ---------------- */
+function esc(t) {
+    return String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function formatoPeso(bytes) { return (bytes / (1024 * 1024)).toFixed(1) + ' MB'; }
+function formatoFecha(iso) {
+    const d = new Date(iso), hoy = new Date();
+    const ayer = new Date(); ayer.setDate(hoy.getDate() - 1);
+    const hora = d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+    if (d.toDateString() === hoy.toDateString()) return 'Hoy, ' + hora;
+    if (d.toDateString() === ayer.toDateString()) return 'Ayer, ' + hora;
+    return d.toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' }) + ', ' + hora;
+}
+function extension(mime, tipo) {
+    if (!mime) return tipo === 'video' ? 'mp4' : 'jpg';
+    if (mime.includes('quicktime')) return 'mov';
+    if (mime.includes('webm')) return 'webm';
+    if (mime.includes('mp4')) return 'mp4';
+    if (mime.includes('png')) return 'png';
+    if (mime.includes('heic')) return 'heic';
+    return tipo === 'video' ? 'mp4' : 'jpg';
+}
+
+/* ---------------- Base de datos en el teléfono (IndexedDB) ---------------- */
+const DB_NAME = 'zieta18-evidencias', STORE = 'registros';
+let dbPromesa = null;
+function abrirDB() {
+    if (!dbPromesa) {
+        dbPromesa = new Promise((resolve, reject) => {
+            const req = indexedDB.open(DB_NAME, 1);
+            req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' });
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+        });
+    }
+    return dbPromesa;
+}
+async function dbOperacion(modo, fn) {
+    const db = await abrirDB();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE, modo);
+        const req = fn(tx.objectStore(STORE));
+        tx.oncomplete = () => resolve(req ? req.result : undefined);
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+    });
+}
+const dbGuardar = (reg) => dbOperacion('readwrite', s => s.put(reg));
+const dbTodos = () => dbOperacion('readonly', s => s.getAll());
+const dbBorrar = (id) => dbOperacion('readwrite', s => s.delete(id));
+
+async function cargarRegistros() {
+    try {
+        const todos = await dbTodos();
+        estadoApp.registros = todos.sort((a, b) => b.id - a.id);
+    } catch (e) {
+        estadoApp.registros = [];
+        mostrarToast('Sin almacenamiento', 'Este navegador no permite guardar evidencias. Usa Chrome o Safari normal (no incógnito).', 'warning');
+    }
+    renderizarHistorial();
+    actualizarEstadoSync();
+}
+
+/* ---------------- Avisos visuales ---------------- */
+let toastTimer = null;
+function mostrarToast(titulo, mensaje, tipo = 'success') {
+    const toast = document.getElementById('visual-toast');
+    const iconEl = document.getElementById('toast-icon');
+    document.getElementById('toast-title').textContent = titulo;
+    document.getElementById('toast-msg').textContent = mensaje;
+
+    toast.classList.remove('visual-alert-shake', 'border-amber-400', 'border-zietaGreen');
+    if (tipo === 'warning') {
+        void toast.offsetWidth;
+        toast.classList.add('border-amber-400', 'visual-alert-shake');
+        iconEl.className = 'w-11 h-11 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center text-xl shrink-0';
+        iconEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i>';
+    } else {
+        toast.classList.add('border-zietaGreen');
+        iconEl.className = 'w-11 h-11 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xl shrink-0';
+        iconEl.innerHTML = '<i class="fa-solid fa-circle-check"></i>';
+    }
+    toast.classList.remove('hidden');
+    if (navigator.vibrate) navigator.vibrate(tipo === 'warning' ? [100, 50, 100] : [80]);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.add('hidden'), 3500);
+}
+
+/* ---------------- Navegación ---------------- */
+function cambiarTab(tab) {
+    ['registro', 'historial', 'comunicacion'].forEach(t => document.getElementById('tab-' + t).classList.add('hidden'));
+    document.querySelectorAll('.nav-tab').forEach(b => {
+        b.classList.remove('bg-zietaBlue', 'text-white');
+        b.classList.add('bg-slate-100', 'text-slate-700');
+    });
+    document.getElementById('tab-' + tab).classList.remove('hidden');
+    const activo = document.getElementById('nav-btn-' + tab);
+    activo.classList.remove('bg-slate-100', 'text-slate-700');
+    activo.classList.add('bg-zietaBlue', 'text-white');
+    document.querySelector('main').scrollTop = 0;
+    if (tab === 'historial') renderizarHistorial();
+}
+
+/* ---------------- Formulario ---------------- */
+function seleccionarModelo(nombre, btn) {
+    estadoApp.modeloSeleccionado = nombre;
+    document.getElementById('modelo-seleccionado-badge').textContent = nombre;
+    document.querySelectorAll('.model-card').forEach(c => {
+        c.classList.remove('border-zietaBlue', 'bg-blue-50/80');
+        c.classList.add('border-slate-200', 'bg-white');
+        c.querySelector('.check-icon').className = 'check-icon fa-regular fa-circle text-slate-300 text-xl';
+    });
+    btn.classList.remove('border-slate-200', 'bg-white');
+    btn.classList.add('border-zietaBlue', 'bg-blue-50/80');
+    btn.querySelector('.check-icon').className = 'check-icon fa-solid fa-circle-check text-zietaBlue text-xl';
+}
+
+function limpiarChipsModulo() {
+    document.querySelectorAll('.mod-chip').forEach(c => {
+        c.classList.remove('border-zietaBlue', 'bg-blue-100', 'text-zietaBlue');
+        c.classList.add('border-slate-200', 'bg-slate-100', 'text-slate-800');
+    });
+}
+function seleccionarModuloRapido(nombre, btn) {
+    document.getElementById('input-modulo').value = nombre;
+    limpiarChipsModulo();
+    btn.classList.remove('border-slate-200', 'bg-slate-100', 'text-slate-800');
+    btn.classList.add('border-zietaBlue', 'bg-blue-100', 'text-zietaBlue');
+}
+
+const CLASES_ESTADO = {
+    base: 'estado-btn min-h-[56px] border-2 p-3 rounded-2xl flex items-center gap-2.5 text-left transition active:scale-95 ',
+    off: 'border-slate-200 bg-white text-slate-700',
+    red: 'border-zietaRed bg-red-50 text-red-900',
+    amber: 'border-amber-500 bg-amber-50 text-amber-950',
+    green: 'border-zietaGreen bg-emerald-50 text-emerald-950',
+    blue: 'border-zietaBlue bg-blue-50 text-blue-950'
+};
+function seleccionarEstado(texto, color, btn) {
+    estadoApp.estadoPieza = texto;
+    estadoApp.estadoColor = color;
+    document.querySelectorAll('.estado-btn').forEach(b => b.className = CLASES_ESTADO.base + CLASES_ESTADO.off);
+    btn.className = CLASES_ESTADO.base + CLASES_ESTADO[color];
+}
+
+/* ---------------- Escáner real con la cámara ---------------- */
+let scanStream = null, scanActivo = false;
+async function abrirEscaner() {
+    if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
+        mostrarToast('Escáner no disponible', 'Este teléfono no lee códigos automáticamente. Escribe el N° de parte.', 'warning');
+        document.getElementById('input-parte').focus();
+        return;
+    }
+    const modal = document.getElementById('scanner-modal');
+    const video = document.getElementById('scanner-video');
+    modal.classList.remove('hidden');
+    try {
+        scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+        video.srcObject = scanStream;
+        await video.play();
+        let formatos;
+        try { formatos = await BarcodeDetector.getSupportedFormats(); } catch (e) { formatos = undefined; }
+        const detector = formatos && formatos.length ? new BarcodeDetector({ formats: formatos }) : new BarcodeDetector();
+        scanActivo = true;
+        const buscar = async () => {
+            if (!scanActivo) return;
+            try {
+                const codigos = await detector.detect(video);
+                if (codigos.length) {
+                    const valor = codigos[0].rawValue.trim();
+                    cerrarEscaner();
+                    document.getElementById('input-parte').value = valor.toUpperCase();
+                    mostrarToast('Etiqueta leída ✓', 'P/N ' + valor + ' capturado.');
+                    return;
+                }
+            } catch (e) { /* sigue intentando */ }
+            setTimeout(buscar, 250);
+        };
+        buscar();
+    } catch (e) {
+        cerrarEscaner();
+        mostrarToast('Sin acceso a la cámara', 'Permite el uso de la cámara para escanear, o escribe el N° de parte.', 'warning');
+    }
+}
+function cerrarEscaner() {
+    scanActivo = false;
+    if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
+    document.getElementById('scanner-video').srcObject = null;
+    document.getElementById('scanner-modal').classList.add('hidden');
+}
+
+/* ---------------- Video / Foto ---------------- */
+function procesarArchivo(event) {
+    const file = event.target.files[0];
+    event.target.value = '';
+    if (!file) return;
+    const tipo = file.type.startsWith('video/') ? 'video' : 'foto';
+    estadoApp.archivoActual = { tipo, nombre: file.name, blob: file, mimeType: file.type, peso: formatoPeso(file.size) };
+    renderizarVistaPrevia();
+    if (CONFIG.API_URL && file.size > CONFIG.LIMITE_MB * 1024 * 1024) {
+        mostrarToast('Video muy pesado (' + formatoPeso(file.size) + ')',
+            'Se guardará en el teléfono pero no subirá a la nube. Graba un video más corto (máx. ~1 min).', 'warning');
+        return;
+    }
+    mostrarToast(tipo === 'video' ? 'Video listo ✓' : 'Foto lista ✓', 'Ahora toca "Guardar Evidencia".');
+}
+
+function renderizarVistaPrevia() {
+    const cont = document.getElementById('media-preview-container');
+    if (urlPreview) { URL.revokeObjectURL(urlPreview); urlPreview = null; }
+    const a = estadoApp.archivoActual;
+    if (!a) { cont.innerHTML = ''; return; }
+    urlPreview = URL.createObjectURL(a.blob);
+    const media = a.tipo === 'video'
+        ? `<video src="${urlPreview}" controls playsinline class="w-full max-h-52 rounded-xl bg-black border border-slate-300"></video>`
+        : `<img src="${urlPreview}" alt="Vista previa de la evidencia" class="w-full max-h-52 object-cover rounded-xl border border-slate-300">`;
+    cont.innerHTML = `
+        <div class="bg-emerald-50 border-2 border-zietaGreen p-3 rounded-2xl space-y-2">
+            <div class="flex items-center justify-between">
+                <span class="text-xs font-black text-emerald-900 flex items-center gap-1.5">
+                    <i class="fa-solid fa-circle-check text-zietaGreen text-base"></i> ${a.tipo === 'video' ? 'Video' : 'Foto'} capturado
+                </span>
+                <button type="button" onclick="quitarMedia()" class="w-9 h-9 rounded-lg bg-white text-zietaRed border border-red-200 flex items-center justify-center active:scale-95" aria-label="Quitar archivo">
+                    <i class="fa-solid fa-trash-can text-sm"></i>
+                </button>
+            </div>
+            ${media}
+            <div class="text-[11px] font-bold text-slate-600 truncate">${esc(a.nombre)} · ${a.peso}</div>
+        </div>`;
+}
+function quitarMedia() { estadoApp.archivoActual = null; renderizarVistaPrevia(); }
+
+/* ---------------- Guardar ---------------- */
+async function guardarRegistro() {
+    const inParte = document.getElementById('input-parte');
+    const inModulo = document.getElementById('input-modulo');
+    const parte = inParte.value.trim().toUpperCase();
+    const modulo = inModulo.value.trim();
+
+    if (!parte && !modulo) {
+        inParte.focus();
+        mostrarToast('Faltan datos de la pieza', 'Escribe el N° de Parte o elige un Módulo.', 'warning');
+        return;
+    }
+    const a = estadoApp.archivoActual;
+    if (!a) {
+        mostrarToast('Falta la evidencia', 'Graba un video o toma una foto de la pieza.', 'warning');
+        return;
+    }
+
+    const parteFinal = parte || 'SIN-PN';
+    const moduloFinal = modulo || 'Módulo General ATM';
+    const id = Date.now();
+    const nombreArchivo = `ZIETA18_${moduloFinal.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '_').toUpperCase()}_${parteFinal.replace(/[^A-Za-z0-9-]+/g, '_')}_${id}.${extension(a.mimeType, a.tipo)}`;
+
+    const registro = {
+        id,
+        fechaISO: new Date(id).toISOString(),
+        modelo: estadoApp.modeloSeleccionado,
+        modulo: moduloFinal,
+        parte: parteFinal,
+        estado: estadoApp.estadoPieza,
+        estadoColor: estadoApp.estadoColor,
+        tipoMedia: a.tipo,
+        mimeType: a.mimeType || (a.tipo === 'video' ? 'video/mp4' : 'image/jpeg'),
+        nombreArchivo,
+        peso: a.peso,
+        blob: a.blob,
+        sincronizado: false,
+        urlNube: ''
+    };
+
+    const btn = document.getElementById('btn-guardar');
+    btn.disabled = true;
+    try {
+        await dbGuardar(registro);
+    } catch (e) {
+        btn.disabled = false;
+        mostrarToast('No se pudo guardar', 'El teléfono no tiene espacio suficiente. Libera memoria e intenta de nuevo.', 'warning');
+        return;
+    }
+    btn.disabled = false;
+    estadoApp.registros.unshift(registro);
+
+    document.getElementById('conf-modelo').textContent = registro.modelo;
+    document.getElementById('conf-modulo').textContent = registro.modulo;
+    document.getElementById('conf-parte').textContent = registro.parte;
+    document.getElementById('conf-texto').textContent = CONFIG.API_URL
+        ? (navigator.onLine ? 'Se está subiendo a la nube de ZIETA 18.' : 'Se subirá a la nube en cuanto tengas señal.')
+        : 'Quedó guardada en este teléfono. Puedes buscarla, descargarla o compartirla.';
+    document.getElementById('visual-toast').classList.add('hidden');
+    document.getElementById('success-modal').classList.remove('hidden');
+    if (navigator.vibrate) navigator.vibrate([60, 40, 60]);
+
+    inParte.value = '';
+    inModulo.value = '';
+    limpiarChipsModulo();
+    quitarMedia();
+    renderizarHistorial();
+    actualizarEstadoSync();
+    sincronizarPendientes();
+}
+function cerrarModalExito() {
+    document.getElementById('success-modal').classList.add('hidden');
+    cambiarTab('historial');
+}
+
+/* ---------------- Historial ---------------- */
+function filtrarPorTexto(t) {
+    document.getElementById('search-cloud').value = t;
+    renderizarHistorial();
+}
+
+const BADGES = {
+    red: 'bg-red-100 text-red-900 border-red-200',
+    amber: 'bg-amber-100 text-amber-900 border-amber-200',
+    green: 'bg-emerald-100 text-emerald-900 border-emerald-200',
+    blue: 'bg-blue-100 text-blue-900 border-blue-200'
+};
+
+function renderizarHistorial() {
+    const lista = document.getElementById('records-list');
+    const input = document.getElementById('search-cloud');
+    const filtro = input.value.trim().toLowerCase();
+    document.getElementById('clear-search-btn').classList.toggle('hidden', !filtro);
+
+    const total = estadoApp.registros.length;
+    ['total-count', 'nav-badge-count', 'header-badge-count'].forEach(id => document.getElementById(id).textContent = total);
+
+    urlsActivas.forEach(u => URL.revokeObjectURL(u));
+    urlsActivas = [];
+
+    const filtrados = estadoApp.registros.filter(r =>
+        [r.parte, r.modulo, r.modelo, r.estado].some(v => String(v).toLowerCase().includes(filtro)));
+
+    if (!filtrados.length) {
+        lista.innerHTML = `
+            <div class="text-center py-10 bg-white rounded-2xl border-2 border-dashed border-slate-300 px-4">
+                <i class="fa-solid fa-video-slash text-4xl text-slate-300 mb-2"></i>
+                <p class="text-sm font-black text-slate-700">${total ? 'No hay evidencias con "' + esc(input.value) + '"' : 'Aún no hay evidencias guardadas'}</p>
+                <p class="text-xs text-slate-500 mt-1">${total ? 'Intenta con otro N° de Parte o Módulo.' : 'Registra la primera en "Nueva Evidencia".'}</p>
+            </div>`;
+        return;
+    }
+
+    lista.innerHTML = '';
+    filtrados.forEach(r => {
+        const url = URL.createObjectURL(r.blob);
+        urlsActivas.push(url);
+        const media = r.tipoMedia === 'video'
+            ? `<video src="${url}" controls playsinline preload="metadata" class="w-full max-h-56 rounded-xl bg-slate-950 border border-slate-300"></video>`
+            : `<img src="${url}" alt="${esc(r.modulo)}" loading="lazy" class="w-full max-h-56 object-cover rounded-xl border border-slate-300">`;
+        const sync = CONFIG.API_URL
+            ? (r.sincronizado
+                ? (r.urlNube
+                    ? `<a href="${esc(r.urlNube)}" target="_blank" rel="noopener" class="text-[11px] font-bold text-emerald-700 flex items-center gap-1 underline"><i class="fa-solid fa-cloud"></i> En la nube (abrir)</a>`
+                    : '<span class="text-[11px] font-bold text-emerald-700 flex items-center gap-1"><i class="fa-solid fa-cloud"></i> En la nube</span>')
+                : muyPesado(r)
+                    ? '<span class="text-[11px] font-bold text-red-700 flex items-center gap-1"><i class="fa-solid fa-weight-hanging"></i> Muy pesado para la nube</span>'
+                    : '<span class="text-[11px] font-bold text-amber-700 flex items-center gap-1"><i class="fa-solid fa-clock"></i> Pendiente de subir</span>')
+            : '<span class="text-[11px] font-bold text-slate-500 flex items-center gap-1"><i class="fa-solid fa-mobile-screen"></i> En el teléfono</span>';
+
+        const card = document.createElement('div');
+        card.className = 'bg-white p-4 rounded-2xl shadow-sm border-2 border-slate-200 space-y-3';
+        card.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-black uppercase tracking-wide bg-zietaBlue text-white px-3 py-1 rounded-xl">${esc(r.modelo)}</span>
+                <span class="text-xs font-bold text-slate-500 flex items-center gap-1"><i class="fa-regular fa-clock"></i> ${formatoFecha(r.fechaISO)}</span>
+            </div>
+            <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-2">
+                <div>
+                    <div class="text-sm font-black text-slate-900">${esc(r.modulo)}</div>
+                    <div class="text-xs font-mono font-black text-zietaBlue mt-0.5">P/N: ${esc(r.parte)}</div>
+                </div>
+                <span class="text-[11px] font-black px-2.5 py-1 rounded-lg border ${BADGES[r.estadoColor] || BADGES.red} shrink-0">${esc(r.estado)}</span>
+            </div>
+            <div>${media}</div>
+            <div class="flex items-center justify-between">${sync}<span class="text-[11px] font-semibold text-slate-400">${esc(r.peso || '')}</span></div>
+            <div class="flex gap-2">
+                <button type="button" onclick="descargar(${r.id})" class="flex-1 bg-zietaGreen text-white py-3 px-3 min-h-[52px] rounded-2xl font-black text-sm flex items-center justify-center gap-2 shadow-md active:scale-95 transition">
+                    <i class="fa-solid fa-download text-lg"></i><span>Descargar</span>
+                </button>
+                <button type="button" onclick="compartir(${r.id})" class="bg-slate-800 text-white px-4 min-h-[52px] rounded-2xl font-bold flex items-center justify-center gap-2 active:scale-95 transition" aria-label="Compartir evidencia">
+                    <i class="fa-brands fa-whatsapp text-xl text-emerald-400"></i><span class="text-xs font-black">Enviar</span>
+                </button>
+                <button type="button" onclick="borrar(${r.id})" class="bg-white text-zietaRed border-2 border-red-200 px-3.5 min-h-[52px] rounded-2xl flex items-center justify-center active:scale-95 transition" aria-label="Borrar evidencia">
+                    <i class="fa-solid fa-trash-can"></i>
+                </button>
+            </div>`;
+        lista.appendChild(card);
+    });
+}
+
+function buscarRegistro(id) { return estadoApp.registros.find(r => r.id === id); }
+
+function descargar(id) {
+    const r = buscarRegistro(id);
+    if (!r) return;
+    const url = URL.createObjectURL(r.blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = r.nombreArchivo;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    mostrarToast('Descarga iniciada ⬇️', r.nombreArchivo);
+}
+
+function textoReporte(r) {
+    return `*EVIDENCIA TÉCNICA ZIETA 18*\n` +
+        `• Cajero ATM: ${r.modelo}\n` +
+        `• Módulo: ${r.modulo}\n` +
+        `• N° de Parte: ${r.parte}\n` +
+        `• Diagnóstico: ${r.estado}\n` +
+        `• Fecha: ${formatoFecha(r.fechaISO)}` +
+        (r.urlNube ? `\n• Archivo: ${r.urlNube}` : '');
+}
+
+async function compartir(id) {
+    const r = buscarRegistro(id);
+    if (!r) return;
+    const texto = textoReporte(r);
+    // En el teléfono: comparte el VIDEO/FOTO real (WhatsApp, correo, etc.)
+    try {
+        const archivo = new File([r.blob], r.nombreArchivo, { type: r.mimeType });
+        if (navigator.canShare && navigator.canShare({ files: [archivo] })) {
+            await navigator.share({ files: [archivo], text: texto, title: 'Evidencia ZIETA 18' });
+            return;
+        }
+    } catch (e) {
+        if (e && e.name === 'AbortError') return; // el técnico canceló
+    }
+    // Respaldo: solo el texto por WhatsApp
+    window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank');
+}
+
+async function borrar(id) {
+    const r = buscarRegistro(id);
+    if (!r) return;
+    if (!confirm(`¿Borrar la evidencia de ${r.modulo} (P/N ${r.parte})? No se puede recuperar.`)) return;
+    await dbBorrar(id);
+    estadoApp.registros = estadoApp.registros.filter(x => x.id !== id);
+    renderizarHistorial();
+    actualizarEstadoSync();
+    mostrarToast('Evidencia borrada', `${r.modulo} · P/N ${r.parte}`);
+}
+
+/* ---------------- Tarjetas de comunicación ---------------- */
+function renderizarTarjetas() {
+    document.getElementById('tarjetas-list').innerHTML = TARJETAS.map((t, i) => `
+        <div class="bg-white p-4 rounded-2xl shadow-sm border-2 border-slate-200">
+            <div class="flex items-center gap-2 text-xs font-black text-${t.color} uppercase mb-1.5">
+                <i class="fa-solid ${t.icono} text-base"></i> ${esc(t.titulo)}
+            </div>
+            <p class="text-base font-extrabold text-slate-900 leading-snug mb-3">"${esc(t.texto)}"</p>
+            <div class="flex gap-2">
+                <button onclick="abrirPantallaCompleta(${i})" class="flex-1 ${t.btn} py-3 px-3 min-h-[48px] rounded-xl font-black text-xs flex items-center justify-center gap-2 active:scale-95 transition">
+                    <i class="fa-solid fa-expand"></i> Mostrar en Pantalla
+                </button>
+                <button onclick="enviarWhatsApp(${i})" class="bg-zietaGreen text-white py-3 px-4 min-h-[48px] rounded-xl flex items-center justify-center active:scale-95 transition" aria-label="Enviar por WhatsApp">
+                    <i class="fa-brands fa-whatsapp text-lg"></i>
+                </button>
+            </div>
+        </div>`).join('');
+}
+function enviarWhatsApp(i) {
+    const texto = '*ZIETA 18 - TÉCNICO EN SITIO:*\n' + TARJETAS[i].wa;
+    window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank');
+}
+
+let wakeLock = null;
+async function abrirPantallaCompleta(i) {
+    const t = TARJETAS[i];
+    const modal = document.getElementById('fullscreen-card-modal');
+    modal.className = `absolute inset-0 ${t.bg} text-white z-50 flex flex-col justify-between px-6 safe-modal`;
+    document.getElementById('fs-text').textContent = t.texto;
+    document.getElementById('fs-icon').className = `fa-solid ${t.icono}`;
+    // Mantener la pantalla encendida mientras se muestra el mensaje
+    try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+}
+function cerrarPantallaCompleta() {
+    document.getElementById('fullscreen-card-modal').classList.add('hidden');
+    if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+}
+
+/* ---------------- Subida a la nube (opcional, Apps Script) ---------------- */
+function blobABase64(blob) {
+    return new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(String(fr.result).split(',')[1]);
+        fr.onerror = () => reject(fr.error);
+        fr.readAsDataURL(blob);
+    });
+}
+let sincronizando = false;
+async function sincronizarPendientes() {
+    if (!CONFIG.API_URL || !navigator.onLine || sincronizando) return;
+    sincronizando = true;
+    try {
+        for (const r of estadoApp.registros.filter(x => !x.sincronizado && !muyPesado(x))) {
+            const { blob, urlNube, sincronizado, ...meta } = r;
+            const body = JSON.stringify({ accion: 'subirEvidencia', apiKey: CONFIG.API_KEY, ...meta, archivoBase64: await blobABase64(blob) });
+            // text/plain evita el bloqueo CORS de Apps Script
+            const resp = await fetch(CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body });
+            const json = await resp.json();
+            if (!json.ok) throw new Error(json.error || 'Error del servidor');
+            r.sincronizado = true;
+            r.urlNube = json.url || '';
+            await dbGuardar(r);
+            actualizarEstadoSync();
+        }
+    } catch (e) {
+        mostrarToast('Subida pendiente', 'No se pudo subir a la nube. Se reintentará con mejor señal.', 'warning');
+    } finally {
+        sincronizando = false;
+        renderizarHistorial();
+        actualizarEstadoSync();
+    }
+}
+
+function actualizarEstadoSync() {
+    const el = document.getElementById('estado-sync');
+    if (!CONFIG.API_URL) {
+        el.className = 'flex items-center gap-1.5 text-emerald-300 font-bold';
+        el.innerHTML = '<i class="fa-solid fa-mobile-screen"></i> Guardado en este teléfono';
+        return;
+    }
+    const pend = estadoApp.registros.filter(r => !r.sincronizado && !muyPesado(r)).length;
+    el.className = 'flex items-center gap-1.5 font-bold ' + (pend ? 'text-amber-300' : 'text-emerald-300');
+    el.innerHTML = pend
+        ? `<i class="fa-solid fa-cloud-arrow-up"></i> ${pend} pendiente${pend > 1 ? 's' : ''} de subir`
+        : '<i class="fa-solid fa-cloud"></i> Todo en la nube';
+}
+function actualizarEstadoRed() {
+    const el = document.getElementById('estado-red');
+    el.innerHTML = navigator.onLine
+        ? '<i class="fa-solid fa-wifi text-emerald-300"></i> En línea'
+        : '<i class="fa-solid fa-plane text-amber-300"></i> Sin señal';
+}
+window.addEventListener('online', () => { actualizarEstadoRed(); sincronizarPendientes(); });
+window.addEventListener('offline', actualizarEstadoRed);
+
+/* ---------------- Instalación como app ---------------- */
+let eventoInstalar = null;
+const esStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+let bannerCerrado = false;
+try { bannerCerrado = localStorage.getItem('z18-banner-cerrado') === '1'; } catch (e) {}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    eventoInstalar = e;
+    if (!bannerCerrado) document.getElementById('install-banner').classList.remove('hidden');
+});
+window.addEventListener('appinstalled', () => {
+    document.getElementById('install-banner').classList.add('hidden');
+    mostrarToast('App instalada ✓', 'Ya puedes abrir ZIETA 18 desde tu pantalla de inicio.');
+});
+async function instalarApp() {
+    if (!eventoInstalar) return;
+    eventoInstalar.prompt();
+    await eventoInstalar.userChoice;
+    eventoInstalar = null;
+    document.getElementById('install-banner').classList.add('hidden');
+}
+function ocultarBannerInstalar() {
+    document.getElementById('install-banner').classList.add('hidden');
+    try { localStorage.setItem('z18-banner-cerrado', '1'); } catch (e) {}
+}
+
+/* ---------------- Arranque ---------------- */
+window.addEventListener('load', async () => {
+    renderizarTarjetas();
+    actualizarEstadoRed();
+    if (esIOS && !esStandalone() && !bannerCerrado) {
+        document.getElementById('install-text').innerHTML = 'En Safari toca <i class="fa-solid fa-arrow-up-from-bracket"></i> y luego <strong>"Agregar a inicio"</strong>.';
+        document.getElementById('install-btn').classList.add('hidden');
+        document.getElementById('install-banner').classList.remove('hidden');
+    }
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+    // Pide al teléfono que no borre las evidencias guardadas
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    await cargarRegistros();
+    sincronizarPendientes();
+});
+</script>
+</body>
+</html>
